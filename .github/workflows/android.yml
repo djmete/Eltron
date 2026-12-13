@@ -94,6 +94,11 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" >/dev/null
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
           test "$expected" = "b0adf693bb689cd452d0a924eb730ea309b72c85a3962e6c9bba32783854fa21" || { echo '::error::Use the original ELTRON signing kit; certificate mismatch'; exit 1; }
+      - name: Kotlin compile gate
+        working-directory: ${{ runner.temp }}/eltron-source
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:compileReleaseKotlin 2>&1 | tee "$RUNNER_TEMP/eltron-kotlin.log"
       - name: Build signed APK
         working-directory: ${{ runner.temp }}/eltron-source
         env:
@@ -129,6 +134,7 @@ jobs:
         with:
           name: ELTRON-build-diagnostics
           path: |
+            ${{ runner.temp }}/eltron-kotlin.log
             ${{ runner.temp }}/eltron-build.log
             ${{ runner.temp }}/eltron-source/app/build/reports/lint-results-release.*
           if-no-files-found: ignore
