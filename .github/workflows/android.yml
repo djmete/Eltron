@@ -5,17 +5,75 @@ on:
     branches: [main, master]
 permissions:
   contents: read
+concurrency:
+  group: eltron-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare source (eltron.zip or extracted project)
+        run: |
+          set -euo pipefail
+          python3 - <<'PYZIP'
+          import os, pathlib, shutil, stat, zipfile
+          root=pathlib.Path.cwd()
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'eltron-source'
+          out.mkdir(exist_ok=False)
+          archive=root/'eltron.zip'
+          if archive.is_file():
+              with zipfile.ZipFile(archive) as z:
+                  entries=z.infolist()
+                  if len(entries)>4000 or sum(x.file_size for x in entries)>128*1024*1024:
+                      raise SystemExit('Source archive too large')
+                  seen=set()
+                  for e in entries:
+                      p=pathlib.PurePosixPath(e.filename)
+                      if not p.parts or p.is_absolute() or '..' in p.parts or chr(92) in e.filename or stat.S_ISLNK(e.external_attr >> 16) or p in seen:
+                          raise SystemExit('Unsafe ZIP path')
+                      seen.add(p)
+                      if p.parts[0] in ('.github','.git'): continue
+                      if p.suffix.lower() in ('.jks','.keystore','.p12') or 'secret' in p.name.lower():
+                          raise SystemExit('Do not include signing secrets in source')
+                      z.extract(e,out)
+          else:
+              for name in ('app','tests','build.gradle.kts','settings.gradle.kts','gradle.properties'):
+                  src=root/name
+                  if src.is_dir(): shutil.copytree(src,out/name)
+                  elif src.is_file(): shutil.copy2(src,out/name)
+          for name in ('app/build.gradle.kts','build.gradle.kts','settings.gradle.kts','gradle.properties','tests/run.sh'):
+              if not (out/name).is_file(): raise SystemExit('Missing '+name+'; upload the complete eltron.zip')
+          print('Prepared source:',out)
+          print((out/'app/build.gradle.kts').read_text().split('versionName = ')[1].splitlines()[0])
+          PYZIP
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install SDK directly (no obsolete tools package)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          fi
+          test -x "$manager" || { echo '::error::Android SDK command-line tools not found'; exit 1; }
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$(dirname "$manager")" >> "$GITHUB_PATH"
+          "$manager" --version
+          (set +o pipefail; yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null)
+          for attempt in 1 2 3; do
+            if "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 10
+          done
+          test -s "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.0.0/apksigner"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12.1'
@@ -34,14 +92,20 @@ jobs:
           umask 077
           printf '%s' "$ELTRON_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/eltron.jks"
           keytool -list -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" >/dev/null
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          test "$expected" = "b0adf693bb689cd452d0a924eb730ea309b72c85a3962e6c9bba32783854fa21" || { echo '::error::Use the original ELTRON signing kit; certificate mismatch'; exit 1; }
       - name: Build signed APK
+        working-directory: ${{ runner.temp }}/eltron-source
         env:
           ELTRON_KEYSTORE_PATH: ${{ runner.temp }}/eltron.jks
           ELTRON_STORE_PASSWORD: ${{ secrets.ELTRON_STORE_PASSWORD }}
           ELTRON_KEY_ALIAS: ${{ secrets.ELTRON_KEY_ALIAS }}
           ELTRON_KEY_PASSWORD: ${{ secrets.ELTRON_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:assembleRelease :app:lintRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:assembleRelease :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/eltron-build.log"
       - name: Verify signing certificate
+        working-directory: ${{ runner.temp }}/eltron-source
         env:
           ELTRON_STORE_PASSWORD: ${{ secrets.ELTRON_STORE_PASSWORD }}
           ELTRON_KEY_ALIAS: ${{ secrets.ELTRON_KEY_ALIAS }}
@@ -52,12 +116,22 @@ jobs:
           actual=$(printf '%s\n' "$result" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)
           test -n "$actual"
           test "$expected" = "$actual"
+          test "$actual" = "b0adf693bb689cd452d0a924eb730ea309b72c85a3962e6c9bba32783854fa21" || { echo '::error::Signing certificate differs from the original ELTRON key'; exit 1; }
           printf 'Verified APK signing SHA-256: %s\n' "$actual"
       - uses: actions/upload-artifact@v4
         with:
           name: ELTRON-signed-release
-          path: app/build/outputs/apk/release/app-release.apk
+          path: ${{ runner.temp }}/eltron-source/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ELTRON-build-diagnostics
+          path: |
+            ${{ runner.temp }}/eltron-build.log
+            ${{ runner.temp }}/eltron-source/app/build/reports/lint-results-release.*
+          if-no-files-found: ignore
       - name: Remove temporary signing file
         if: always()
         run: rm -f "$RUNNER_TEMP/eltron.jks"
