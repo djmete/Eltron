@@ -82,6 +82,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12.1'
+      - name: Verify embedded Kotlin sources
+        working-directory: ${{ runner.temp }}/eltron-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          snapshots=app/src/main/assets/brain-source
+          (cd "$snapshots" && sha256sum --check SHA256SUMS)
+          for file in "$snapshots"/*.kt; do
+            cmp "$file" "app/src/main/java/meteapps/aiadi/${file##*/}"
+          done
+      - name: Kotlin compile gate
+        working-directory: ${{ runner.temp }}/eltron-source
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:compileReleaseKotlin 2>&1 | tee "$RUNNER_TEMP/eltron-kotlin.log"
+      - name: JVM regression gate
+        working-directory: ${{ runner.temp }}/eltron-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v kotlinc >/dev/null; then
+            curl --fail --location --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$RUNNER_TEMP/eltron-kotlin.zip"
+            unzip -q "$RUNNER_TEMP/eltron-kotlin.zip" -d "$RUNNER_TEMP/eltron-kotlin"
+            export PATH="$RUNNER_TEMP/eltron-kotlin/kotlinc/bin:$PATH"
+          fi
+          kotlinc -version
+          bash tests/run.sh 2>&1 | tee "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
           ELTRON_KEYSTORE_BASE64: ${{ secrets.ELTRON_KEYSTORE_BASE64 }}
@@ -99,23 +126,6 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" >/dev/null
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
           test "$expected" = "b0adf693bb689cd452d0a924eb730ea309b72c85a3962e6c9bba32783854fa21" || { echo '::error::Use the original ELTRON signing kit; certificate mismatch'; exit 1; }
-      - name: JVM regression gate
-        working-directory: ${{ runner.temp }}/eltron-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! command -v kotlinc >/dev/null; then
-            curl --fail --location --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$RUNNER_TEMP/eltron-kotlin.zip"
-            unzip -q "$RUNNER_TEMP/eltron-kotlin.zip" -d "$RUNNER_TEMP/eltron-kotlin"
-            export PATH="$RUNNER_TEMP/eltron-kotlin/kotlinc/bin:$PATH"
-          fi
-          kotlinc -version
-          bash tests/run.sh 2>&1 | tee "$RUNNER_TEMP/eltron-tests.log"
-      - name: Kotlin compile gate
-        working-directory: ${{ runner.temp }}/eltron-source
-        run: |
-          set -o pipefail
-          gradle --no-daemon --stacktrace :app:compileReleaseKotlin 2>&1 | tee "$RUNNER_TEMP/eltron-kotlin.log"
       - name: Build signed APK
         working-directory: ${{ runner.temp }}/eltron-source
         env:
