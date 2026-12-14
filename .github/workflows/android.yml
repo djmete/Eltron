@@ -2,6 +2,10 @@ name: ELTRON Signed Android
 on:
   workflow_dispatch:
     inputs:
+      runtime_smoke:
+        description: "Test optional PHP, Java and Python containers with fixed sample programs"
+        type: boolean
+        default: false
       emulator_smoke:
         description: "Check settings, YouTube routing and avatar restoration on emulator"
         type: boolean
@@ -44,7 +48,7 @@ jobs:
                           raise SystemExit('Do not include signing secrets in source')
                       z.extract(e,out)
           else:
-              for name in ('app','tests','build.gradle.kts','settings.gradle.kts','gradle.properties'):
+              for name in ('app','tests','tools','build.gradle.kts','settings.gradle.kts','gradle.properties'):
                   src=root/name
                   if src.is_dir(): shutil.copytree(src,out/name)
                   elif src.is_file(): shutil.copy2(src,out/name)
@@ -92,6 +96,16 @@ jobs:
           for file in "$snapshots"/*.kt; do
             cmp "$file" "app/src/main/java/meteapps/aiadi/${file##*/}"
           done
+      - name: Verify project runner request handling
+        working-directory: ${{ runner.temp }}/eltron-source
+        run: python3 -B tools/test_runner.py
+      - name: Optional runtime smoke tests
+        if: github.event_name == 'workflow_dispatch' && inputs.runtime_smoke
+        working-directory: ${{ runner.temp }}/eltron-source
+        run: |
+          set -euo pipefail
+          for image in python:3.12-alpine php:8.3-cli-alpine eclipse-temurin:21-jdk; do docker pull "$image"; done
+          python3 -B tools/smoke_runtimes.py
       - name: Kotlin compile gate
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
@@ -109,7 +123,7 @@ jobs:
           fi
           kotlinc -version
           bash tests/run.sh 2>&1 | tee "$RUNNER_TEMP/eltron-tests.log"
-          grep -q "PASS Beta81" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS Beta82" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
           ELTRON_KEYSTORE_BASE64: ${{ secrets.ELTRON_KEYSTORE_BASE64 }}
@@ -168,7 +182,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-beta81
+          name: ELTRON-build-diagnostics-beta82
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
@@ -210,7 +224,7 @@ jobs:
                           raise SystemExit('Do not include signing secrets in source')
                       z.extract(e,out)
           else:
-              for name in ('app','tests','build.gradle.kts','settings.gradle.kts','gradle.properties'):
+              for name in ('app','tests','tools','build.gradle.kts','settings.gradle.kts','gradle.properties'):
                   src=root/name
                   if src.is_dir(): shutil.copytree(src,out/name)
                   elif src.is_file(): shutil.copy2(src,out/name)
