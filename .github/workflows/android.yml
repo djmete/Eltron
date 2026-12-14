@@ -109,6 +109,7 @@ jobs:
           fi
           kotlinc -version
           bash tests/run.sh 2>&1 | tee "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS Beta81" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
           ELTRON_KEYSTORE_BASE64: ${{ secrets.ELTRON_KEYSTORE_BASE64 }}
@@ -167,7 +168,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-beta80
+          name: ELTRON-build-diagnostics-beta81
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
