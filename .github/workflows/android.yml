@@ -1,4 +1,4 @@
-name: ELTRON 0.0.22 Signed Android
+name: ELTRON 0.0.26 Signed Android
 on:
   workflow_dispatch:
     inputs:
@@ -91,8 +91,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'versionCode = 115' app/build.gradle.kts
-          grep -Fq 'versionName = "0.0.22"' app/build.gradle.kts
+          grep -Fq 'versionCode = 119' app/build.gradle.kts
+          grep -Fq 'versionName = "0.0.26"' app/build.gradle.kts
           snapshots=app/src/main/assets/brain-source
           (cd "$snapshots" && sha256sum --check SHA256SUMS)
           for file in "$snapshots"/*.kt "$snapshots"/*.java; do
@@ -147,6 +147,10 @@ jobs:
           grep -q "PASS release021" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release022" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS initiative022" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release023" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release026" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release025" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release024" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release020" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release018" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
@@ -185,6 +189,9 @@ jobs:
         run: |
           set -euo pipefail
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/eltron.jks" -storepass:env ELTRON_STORE_PASSWORD -alias "$ELTRON_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/eltron-badging.txt"
+          grep -F "package: name='meteapps.aiadi' versionCode='119' versionName='0.0.26'" "$RUNNER_TEMP/eltron-badging.txt"
           result=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk)
           actual=$(printf '%s\n' "$result" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)
           test -n "$actual"
@@ -197,11 +204,19 @@ jobs:
           python3 - <<'PYMODEL'
           import zipfile
           with zipfile.ZipFile('app/build/outputs/apk/release/app-release.apk') as z:
+              import hashlib
+              assert hashlib.sha256(z.read('assets/sface.onnx')).hexdigest()=='2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a'
+              assert 'lib/arm64-v8a/libonnxruntime.so' in z.namelist()
+              assert b'HERINA("HERINA"' in z.read('assets/brain-source/DualMind006.kt')
+              assert b'val active=listOf(Character.HERINA,Character.ELTRON)' in z.read('assets/brain-source/DualMind006.kt')
+              assert 'assets/brain-source/JaleActivity.kt' not in z.namelist()
+              assert 'assets/brain-source/Pair026.kt' in z.namelist()
+              assert b'face026.frame(scaled,cg)' in z.read('assets/brain-source/MainActivity.kt')
               assert not any(n.lower().endswith(('.task','.gguf')) for n in z.namelist()), 'Unexpected external language model'
           PYMODEL
       - uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-signed-release
+          name: ELTRON-0.0.26-119-signed-release
           path: ${{ runner.temp }}/eltron-source/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - name: Build diagnostics
