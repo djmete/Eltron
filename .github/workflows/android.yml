@@ -184,7 +184,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-v003
+          name: ELTRON-build-diagnostics-v004
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
