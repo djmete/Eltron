@@ -93,12 +93,19 @@ jobs:
           set -euo pipefail
           snapshots=app/src/main/assets/brain-source
           (cd "$snapshots" && sha256sum --check SHA256SUMS)
-          for file in "$snapshots"/*.kt; do
+          for file in "$snapshots"/*.kt "$snapshots"/*.java; do
             cmp "$file" "app/src/main/java/meteapps/aiadi/${file##*/}"
           done
       - name: Verify project runner request handling
         working-directory: ${{ runner.temp }}/eltron-source
         run: python3 -B tools/test_runner.py
+      - name: Verify avatar media acceptance
+        working-directory: ${{ runner.temp }}/eltron-source
+        run: |
+          set -euo pipefail
+          command -v ffmpeg
+          command -v ffprobe
+          python3 -B tools/test_avatar_acceptance017.py
       - name: Optional runtime smoke tests
         if: github.event_name == 'workflow_dispatch' && inputs.runtime_smoke
         working-directory: ${{ runner.temp }}/eltron-source
@@ -127,6 +134,9 @@ jobs:
           grep -q "PASS Release001" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS Release005" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS Release006" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release009" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release011" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release017" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
@@ -186,7 +196,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-v007
+          name: ELTRON-build-diagnostics-v017
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
