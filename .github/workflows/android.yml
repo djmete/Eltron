@@ -1,4 +1,4 @@
-name: ELTRON Signed Android
+name: ELTRON 0.0.22 Signed Android
 on:
   workflow_dispatch:
     inputs:
@@ -91,6 +91,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          grep -Fq 'versionCode = 115' app/build.gradle.kts
+          grep -Fq 'versionName = "0.0.22"' app/build.gradle.kts
           snapshots=app/src/main/assets/brain-source
           (cd "$snapshots" && sha256sum --check SHA256SUMS)
           for file in "$snapshots"/*.kt "$snapshots"/*.java; do
@@ -98,7 +100,9 @@ jobs:
           done
       - name: Verify project runner request handling
         working-directory: ${{ runner.temp }}/eltron-source
-        run: python3 -B tools/test_runner.py
+        run: |
+          python3 -B tools/test_runner.py
+          python3 -B tools/test_review_patch012.py
       - name: Verify avatar media acceptance
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
@@ -140,6 +144,10 @@ jobs:
           grep -q "PASS Release006" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release009" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release011" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release021" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release022" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS initiative022" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release020" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release018" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
@@ -200,7 +208,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-v019
+          name: ELTRON-build-diagnostics-v020
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
