@@ -125,6 +125,7 @@ jobs:
           bash tests/run.sh 2>&1 | tee "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS Beta82" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS Release001" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS Release005" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
@@ -184,7 +185,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-v004
+          name: ELTRON-build-diagnostics-v005
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
