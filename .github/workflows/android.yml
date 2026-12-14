@@ -103,8 +103,12 @@ jobs:
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
-          command -v ffmpeg
-          command -v ffprobe
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
           python3 -B tools/test_avatar_acceptance017.py
       - name: Optional runtime smoke tests
         if: github.event_name == 'workflow_dispatch' && inputs.runtime_smoke
@@ -136,7 +140,7 @@ jobs:
           grep -q "PASS Release006" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release009" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release011" "$RUNNER_TEMP/eltron-tests.log"
-          grep -q "PASS release017" "$RUNNER_TEMP/eltron-tests.log"
+          grep -q "PASS release018" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
       - name: Restore persistent signing key
         env:
@@ -196,7 +200,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics-v017
+          name: ELTRON-build-diagnostics-v018
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
