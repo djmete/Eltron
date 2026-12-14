@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       emulator_smoke:
-        description: "Run optional Android emulator screenshot smoke test"
+        description: "Check settings, YouTube routing and avatar restoration on emulator"
         type: boolean
         default: false
   push:
@@ -167,7 +167,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ELTRON-build-diagnostics
+          name: ELTRON-build-diagnostics-beta80
           path: |
             ${{ runner.temp }}/eltron-tests.log
             ${{ runner.temp }}/eltron-kotlin.log
@@ -255,7 +255,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run Android emulator smoke
+      - name: Verify home, settings and media transitions
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
