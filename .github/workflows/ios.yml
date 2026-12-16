@@ -1,0 +1,70 @@
+name: ELTRON iOS 1.0.0 (283) prototype IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare iOS source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f ios/project.yml ]]; then
+            python3 - <<'PY'
+          import pathlib, zipfile, stat
+          with zipfile.ZipFile('eltron-ios-build283-source.zip') as z:
+              seen=set()
+              for item in z.infolist():
+                  p=pathlib.PurePosixPath(item.filename)
+                  if p.is_absolute() or '..' in p.parts or '\\' in item.filename or stat.S_ISLNK(item.external_attr>>16) or p in seen: raise SystemExit('unsafe ZIP')
+                  seen.add(p)
+                  if p.parts and p.parts[0]=='ios': z.extract(item,'.')
+          PY
+          fi
+          test -f ios/project.yml
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Portable core tests
+        run: |
+          swiftc ios/App/PortableCore.swift ios/Tests/CoreCheck.swift -o "$RUNNER_TEMP/core-check"
+          "$RUNNER_TEMP/core-check"
+      - name: Generate native Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Compile device app
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/ELTRON.xcodeproj -scheme ELTRON -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/eltron-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build | tee "$RUNNER_TEMP/xcodebuild.log"
+      - name: Package and verify unsigned IPA
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/eltron-build/Build/Products/Release-iphoneos/ELTRON.app"
+          test -s "$app/ELTRON"
+          file "$app/ELTRON" | grep 'arm64'
+          xcrun vtool -show-build "$app/ELTRON" | grep -Ei 'platform[[:space:]]+IOS[[:space:]]*$'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = 283
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = meteapps.aiadi.ios
+          test -d "$app/Templates"
+          mkdir -p "$RUNNER_TEMP/package/Payload" "$GITHUB_WORKSPACE/dist"
+          cp -R "$app" "$RUNNER_TEMP/package/Payload/"
+          cd "$RUNNER_TEMP/package"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/dist/ELTRON-1.0.0-283-unsigned.ipa" Payload
+          unzip -t "$GITHUB_WORKSPACE/dist/ELTRON-1.0.0-283-unsigned.ipa"
+          shasum -a 256 "$GITHUB_WORKSPACE/dist/ELTRON-1.0.0-283-unsigned.ipa" > "$GITHUB_WORKSPACE/dist/SHA256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ELTRON-iOS-283-unsigned-IPA
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ELTRON-iOS-build-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
