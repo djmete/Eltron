@@ -1,0 +1,116 @@
+name: Build TokVault IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - TokVault.zip
+      - TokVault/**
+      - Tests/**
+      - project.yml
+      - .github/workflows/TokVault.yml
+      - .github/workflows/ios.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tokvault-build-work
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare TokVault source
+        working-directory: .
+        run: |
+          set -euo pipefail
+          rm -rf tokvault-build-work
+          mkdir -p tokvault-build-work
+          {
+            if [ -f TokVault.zip ]; then
+              echo "Source: TokVault.zip archive"
+              python3 - <<'PYZIP'
+          import pathlib, stat, unicodedata, zipfile
+          with zipfile.ZipFile('TokVault.zip') as z:
+              seen = set()
+              entries = z.infolist()
+              if len(entries) > 2000 or sum(i.file_size for i in entries) > 100_000_000:
+                  raise SystemExit('Archive exceeds project size limits')
+              for i in entries:
+                  p = pathlib.PurePosixPath(i.filename)
+                  key = unicodedata.normalize("NFC", str(p)).casefold()
+                  if not p.parts or p.is_absolute() or '..' in p.parts or '\\' in i.filename or key in seen or stat.S_ISLNK(i.external_attr >> 16):
+                      raise SystemExit('Unsafe or duplicate ZIP path: ' + i.filename)
+                  seen.add(key)
+              bad = z.testzip()
+              if bad is not None:
+                  raise SystemExit('Bad ZIP CRC: ' + bad)
+              z.extractall('tokvault-build-work')
+          PYZIP
+            elif [ -f project.yml ] && [ -d TokVault ] && [ -d Tests ]; then
+              echo "Source: extracted project at repository root"
+              cp -R TokVault Tests project.yml tokvault-build-work/
+            else
+              echo "::error::Upload TokVault.zip to the repository root, or upload the extracted source directories."
+              exit 1
+            fi
+            for f in project.yml TokVault/PrivacyCore.swift TokVault/BrowserEngine.swift TokVault/TokVaultApp.swift TokVault/privacy.js Tests/main.swift Tests/privacy.test.js; do
+              test -f "tokvault-build-work/$f" || { echo "::error::Missing $f"; exit 1; }
+            done
+            grep -Fq "MARKETING_VERSION: '1.47.0'" tokvault-build-work/project.yml
+            grep -Fq "CURRENT_PROJECT_VERSION: '48'" tokvault-build-work/project.yml
+            echo "Source layout and version OK"
+          } 2>&1 | tee tokvault-build-work/prepare.log
+      - name: Install XcodeGen
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen --version
+          xcodebuild -version
+      - name: Run source tests
+        run: |
+          set -o pipefail
+          {
+            swiftc TokVault/PrivacyCore.swift Tests/main.swift -o /tmp/tokvault-tests &&
+            /tmp/tokvault-tests &&
+            node Tests/privacy.test.js
+          } 2>&1 | tee source-tests.log
+      - name: Generate Xcode project
+        run: |
+          set -o pipefail
+          xcodegen generate 2>&1 | tee xcodegen.log
+          test -f TokVault.xcodeproj/project.pbxproj
+      - name: Build unsigned device app
+        run: |
+          set -o pipefail
+          xcodebuild -project TokVault.xcodeproj -scheme TokVault -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | tee build.log
+      - name: Package IPA
+        run: |
+          set -eux
+          mkdir -p Payload dist
+          cp -R build/Build/Products/Release-iphoneos/TokVault.app Payload/
+          test -f Payload/TokVault.app/TokVault
+          test -f Payload/TokVault.app/privacy.js
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/TokVault.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/TokVault.app/Info.plist)" = com.elnur.tokvault
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Payload/TokVault.app/Info.plist)" = 1.47.0
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Payload/TokVault.app/Info.plist)" = 48
+          file Payload/TokVault.app/TokVault | grep -q arm64
+          zip -qry dist/TokVault-unsigned.ipa Payload
+          unzip -t dist/TokVault-unsigned.ipa
+          shasum -a 256 dist/TokVault-unsigned.ipa > dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokVault-IPA
+          path: tokvault-build-work/dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: |
+            tokvault-build-work/prepare.log
+            tokvault-build-work/build.log
+            tokvault-build-work/source-tests.log
+            tokvault-build-work/xcodegen.log
+          if-no-files-found: ignore
