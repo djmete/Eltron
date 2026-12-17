@@ -1,0 +1,272 @@
+name: Build TokVault IPA
+on:
+  workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: 'macOS build server (change if runner allocation fails)'
+        required: true
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-26
+          - macos-15
+permissions:
+  contents: read
+jobs:
+  source-check:
+    name: Independent Linux source check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare TokVault source
+        working-directory: .
+        run: |
+          set -euo pipefail
+          rm -rf tokvault-build-work
+          mkdir -p tokvault-build-work
+          python3 - <<'PYZIP' 2>&1 | tee tokvault-build-work/prepare.log
+          import base64, hashlib, pathlib, re, shutil, stat, unicodedata, zipfile, zlib
+          ROOT = pathlib.Path('tokvault-build-work')
+          EXPECTED = {'51': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': '5b1a6fe7a7fbfec4307f1f7d08d1eef59263c8b17153d1f1150341548f36a39d', 'TokVault/TokVaultApp.swift': 'a72bb8388640c1d477912cab4373e46c8bccc1df107b90ee8683d3cb9739c97a', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': '2c8d5eb0763a6dced92fdce69cff0a5c5f60a4661e96e41e26b4e6e486a9e9ab'}, '52': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': '68714cd6ed0b8684cf5f9533dcb8a1df2c3f66e21399e319b5b3f7e5c7d47584', 'TokVault/TokVaultApp.swift': 'de86855f77bc4651620936e8496dfa5e7bd7091f083e0ba1f4ab87859b035107', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': 'b2f4386d475fe78ff116acaf7668284c8ecf128c874451abd0e846c80e7ae3ef'}, '53': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': 'c7b93a0b3126e2251aabf0b3168092ad04e8950544e92cb861a1a7bebfd6c92f', 'TokVault/TokVaultApp.swift': '52eb4dc99d66b487458d4709e21d481187cdbc2763dc41517ecaf667848f77df', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': 'da7680341871a7caa71ef9dee778ecda93d81eac8d63cd3a892e27066e3ce87d'}}
+          PROJECT = {'TokVault.xcodeproj/project.pbxproj': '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', 'TokVault.xcodeproj/xcshareddata/xcschemes/TokVault.xcscheme': 'eNrtVdtu2kAQfc9XWPteaBGlpMJEEBsJiYaIS9o+LvZgtlnvWnuhIV/fsdc2TogIr6365j2zc+Z2xju4eUq5twelmRQ++dT6SDwQkYyZSHyyXk0+9MnN8GqwjHaQgjej2qyzRNEYHmqfXhedGhRfCDqMLePxKDKIeRlVlHPg7BkKmG44aJ/8DJfE2+TANM04i5gJIAMRY3xW2YdNolAYhZYT7OBYJlKtQJsi8yM3ogsrxCl6r+SW8VN8pKId27+BC8oPzzVeZpHXsoAtKMwavBqaYhWGbRkon2SKpVQdiDfmFvAgTNMadvr9yeh63OuH153R527QC/ud7jgkR7I7moJPVvLxgVpuWjTLGlwvjcSrk4lvpTCUiTxIVH1+rVmecMjIIH+R9nDQft3RU6hofBPEIeftLmdcdAkjblliFTWFFALY2IR4GjhEBuLimIBqVv8jz6JVWSbSirhwrqHWbBaMjxwzagVK8TKO6nLFsZOWx2sNDneSHqlEh2JfzTSvqJBn3pRjeVirc/p7quWuSHPgKA9cUKvh1moj0+9SPaKKA6YwhlQHn9zNiccSIRXo+3yNtcFwS0MNzIVjdXfiPGggI5uivdz/457gisvfMxkV2SxZannZmFfbgnsX28jkS5kfPVV+uJKQ7xsWmKf8D27YG/WjqSktVJr7McEZqS1QH1TDJZL2NN1DvJKSN1vyrhzOjvr/MM8M88X0cJru2YB3fxxI616eiwavYA+Ulw5TMVcJFfi8KjegNsZtOzEMr/4Ay3bVaw=='}
+          PROJECT_HASHES = {'TokVault.xcodeproj/project.pbxproj': '593b8e488102ec5dfb022e70c40db1de83768fc1b7e0c2ed5a5afd6405bff95f', 'TokVault.xcodeproj/xcshareddata/xcschemes/TokVault.xcscheme': '8f8f47e1e530f5b610cd762dd91a5d728318c11dcdbc0c290e4daddce127c473'}
+          def fail(message):
+              raise SystemExit('::error::' + message)
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          archive = pathlib.Path('TokVault.zip')
+          if archive.is_file():
+              print('Source: TokVault.zip; bytes:', archive.stat().st_size, 'SHA256:', digest(archive), flush=True)
+              with zipfile.ZipFile(archive) as z:
+                  seen = set()
+                  entries = z.infolist()
+                  if len(entries) > 2000 or sum(i.file_size for i in entries) > 100_000_000:
+                      fail('Archive exceeds project size limits')
+                  for i in entries:
+                      p = pathlib.PurePosixPath(i.filename)
+                      key = unicodedata.normalize('NFC', str(p)).casefold()
+                      if not p.parts or p.is_absolute() or '..' in p.parts or chr(92) in i.filename or key in seen or stat.S_ISLNK(i.external_attr >> 16):
+                          fail('Unsafe or duplicate ZIP path: ' + i.filename)
+                      seen.add(key)
+                  if z.testzip() is not None:
+                      fail('ZIP CRC check failed')
+                  z.extractall(ROOT)
+          elif pathlib.Path('project.yml').is_file() and pathlib.Path('TokVault').is_dir() and pathlib.Path('Tests').is_dir():
+              print('Source: extracted project at repository root')
+              for name in ('TokVault','Tests','TokVault.xcodeproj'):
+                  if pathlib.Path(name).is_dir():
+                      shutil.copytree(name, ROOT/name)
+              shutil.copy2('project.yml', ROOT/'project.yml')
+          else:
+              fail('Upload TokVault.zip to repository root (Build 53 recommended).')
+          project_yaml = ROOT/'project.yml'
+          if not project_yaml.is_file():
+              fail('Missing project.yml; upload the complete TokVault.zip.')
+          match = re.search(r"CURRENT_PROJECT_VERSION:\s*'([0-9]+)'", project_yaml.read_text())
+          version = match.group(1) if match else 'unknown'
+          print('Detected source build:', version, '; workflow build: 53', flush=True)
+          if version not in EXPECTED:
+              fail('Unsupported archive build ' + version + '. Replace TokVault.zip and TokVault.yml together with Build 53.')
+          for name, expected in EXPECTED[version].items():
+              p = ROOT/name
+              if not p.is_file() or p.is_symlink() or digest(p) != expected:
+                  fail('Source integrity mismatch: ' + name + '. Upload the original Build 53 ZIP; no automatic patch applied.')
+          # Reject additional app files, because they are not part of the approved release.
+          actual = {p.relative_to(ROOT).as_posix() for folder in ('TokVault','Tests') for p in (ROOT/folder).rglob('*') if p.is_file()}
+          if actual != set(EXPECTED[version]) - {'project.yml'}:
+              fail('Unexpected source or test files; upload the original archive.')
+          if version in ('51','52'):
+              print('Verified earlier source; recovering native project and updating version metadata to Build 53.', flush=True)
+              for name in ('TokVault/PrivacyCore.swift','TokVault/TokVaultApp.swift'):
+                  p = ROOT/name
+                  p.write_text(p.read_text().replace('TokVault 1.'+str(int(version)-1)+' · Build '+version,'TokVault 1.52 · Build 53'))
+              project_yaml.write_text(project_yaml.read_text().replace("MARKETING_VERSION: '1."+str(int(version)-1)+".0'","MARKETING_VERSION: '1.52.0'").replace("CURRENT_PROJECT_VERSION: '"+version+"'","CURRENT_PROJECT_VERSION: '53'"))
+              if (ROOT/'TokVault.xcodeproj').exists():
+                  shutil.rmtree(ROOT/'TokVault.xcodeproj')
+              for name, encoded in PROJECT.items():
+                  p = ROOT/name
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_bytes(zlib.decompress(base64.b64decode(encoded)))
+          for name, expected in {**EXPECTED['53'], **PROJECT_HASHES}.items():
+              p = ROOT/name
+              if not p.is_file() or p.is_symlink() or digest(p) != expected:
+                  fail('Build 53 final verification failed: ' + name)
+          print('PASS: Build 53 exact source and native project hashes verified; no Homebrew/XcodeGen required.', flush=True)
+          PYZIP
+      - name: JavaScript regression tests (Linux)
+        working-directory: tokvault-build-work
+        run: |
+          set -euo pipefail
+          node Tests/privacy.test.js | tee linux-privacy.log
+          node Tests/discovery.test.js | tee linux-discovery.log
+          echo 'Linux archive and JavaScript checks passed. iOS compilation requires a separately assigned macOS runner.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-source-log
+          path: |
+            tokvault-build-work/prepare.log
+            tokvault-build-work/linux-privacy.log
+            tokvault-build-work/linux-discovery.log
+          if-no-files-found: ignore
+  build:
+    needs: source-check
+    name: IPA (${{ inputs.mac_runner }})
+    runs-on: ${{ inputs.mac_runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tokvault-build-work
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare TokVault source
+        working-directory: .
+        run: |
+          set -euo pipefail
+          rm -rf tokvault-build-work
+          mkdir -p tokvault-build-work
+          python3 - <<'PYZIP' 2>&1 | tee tokvault-build-work/prepare.log
+          import base64, hashlib, pathlib, re, shutil, stat, unicodedata, zipfile, zlib
+          ROOT = pathlib.Path('tokvault-build-work')
+          EXPECTED = {'51': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': '5b1a6fe7a7fbfec4307f1f7d08d1eef59263c8b17153d1f1150341548f36a39d', 'TokVault/TokVaultApp.swift': 'a72bb8388640c1d477912cab4373e46c8bccc1df107b90ee8683d3cb9739c97a', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': '2c8d5eb0763a6dced92fdce69cff0a5c5f60a4661e96e41e26b4e6e486a9e9ab'}, '52': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': '68714cd6ed0b8684cf5f9533dcb8a1df2c3f66e21399e319b5b3f7e5c7d47584', 'TokVault/TokVaultApp.swift': 'de86855f77bc4651620936e8496dfa5e7bd7091f083e0ba1f4ab87859b035107', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': 'b2f4386d475fe78ff116acaf7668284c8ecf128c874451abd0e846c80e7ae3ef'}, '53': {'Tests/browser_fixture.py': 'c73bc5fb7b3959d5f9f1261cf3aa02589069f3b64623688d5c893c60561c3e85', 'Tests/discovery.test.js': 'c03afaccdd946b57dcf035283b39c410e3194cacf4b0efa8a0b5a1f8db98aa40', 'Tests/main.swift': '8e2acbdcff0e55da9f84924ce68ca230b454184bb9cd9bfdf3e824d7ed1336e9', 'Tests/privacy.test.js': '7533c23a0f73a6958195b7249de0a0724e1b875f388bda478877cf6a628618c6', 'TokVault/Assets.xcassets/AppIcon.appiconset/Contents.json': 'c4deed51860812b2696bb288d86b7ea497fd5a1f8af27d8c60d0bf3d17ec0518', 'TokVault/Assets.xcassets/AppIcon.appiconset/icon.png': '15c415dd4b60b7e3079389e7ce4f92bd9cb0696674628e13a091c337bae11d3e', 'TokVault/Assets.xcassets/Contents.json': 'a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025', 'TokVault/BrowserEngine.swift': 'ebcb6ff639084cb6234c9070a33c5794e765f9f0de89af10e0c22c50cb574f1b', 'TokVault/PrivacyCore.swift': 'c7b93a0b3126e2251aabf0b3168092ad04e8950544e92cb861a1a7bebfd6c92f', 'TokVault/TokVaultApp.swift': '52eb4dc99d66b487458d4709e21d481187cdbc2763dc41517ecaf667848f77df', 'TokVault/discovery.js': '40b176721358bcc37d6a788b09cc47dd5d7a46ef6fdd94fedd59fad67908e954', 'TokVault/privacy.js': '593f49f3ec27f15ae12c5ede378021bcc1faa1956a029373b6f4360d60f9ddd7', 'project.yml': 'da7680341871a7caa71ef9dee778ecda93d81eac8d63cd3a892e27066e3ce87d'}}
+          PROJECT = {'TokVault.xcodeproj/project.pbxproj': 'eNrtWVtT3DgWfs+vYKg8TKZ2iC+yJVd2t1bWhXjS3e5yu5lkX1zGLcDB2C7bDaGm+O8ruYF2d6MkEIbahzzRWN+RdD6dm47evt375fVv85ij317/8uqvV3t7+2mTneWX4kg0bV6V+3v/2jPfqe9ZkbataNUHhbvpP1bHn0XWDbCOO/h+D5ZfDGpykzm2w5llWdTitg1810JriATlbar+35/6H3leiEiciEaUmdh/d4eQm+g+lNVVqcbj61r0+LZaNpnIqoU4aK/yk26Nr9PubDVlk1+m2TWpmh3MSjpuxGqyf5421bL+9+34zerPPnRsRLEFgE8BND2pCKPANx3d/v1lXizUJtfrnKxU6hFaOjZXtU0EDORQ7DoOYtAzketgi7OXYs1vqqtWNKw8zcun8eYZ2Dcs0zMsZBPDxsTFNrboU3nTErK5KnUdbkNGKEQGpC6UcGQjAl+Kt7g6P0qXRYfr+kmsucg2OGfI83zfAS60GKbMtcATWdPSsbmqyajhAY9xblLHIsi3HQxNw3pu1j6nl2mbNXn9EHX1ylEPPreP5MxwsecjDzjAsaDveBYCxIXMfSJnWjK2PNTh0hBNk1DkYOZz7jjQwZS8KGeLvM2qS9E8gTUMmIxryAUmsqgp7YNTSrEPn+qfOjo2V7VsF2FgM7mgbXKOEICI+DZ9FtZOqmIhmgOVrros7dKiOn2AM6yG24MvWY97LG2eCaDr2gwxj1AVuaGNHOjjJ9Km5WMrrAFm+bbFCfMciDwDYkmyYYJH0ia+1EWe5d0Ga1dNWteKtloNpp1K6PcSeZkVy4UIyqBciC8Kb+iDnppCS6c/D0ZxMo1COifxLKFBtB36KKG26yLCDG4zaADKLM8wtDoequNZLyeLl2Ih9VXDv95+/Fr58Y81RptbBhhtJB1gtJFjuJbOTwYYrVHcYd7oz+CR5myZwIPElJGAGRgbyLNshiEnP0a61lx3FSjTC3Fbp1WLZfZof3QcF7u2xx1JlIEYMV2H+AaAP6aA1haHp6SjblfJ7wvIti9t0AeyzASAW9ggjPvQ0xZMs37Stg8w07O0Hfj5sfqGM+XK47Q9VxJytxAg2wVwIw61W4prq92B4trKboDR1jG75DTLMiyLa141VNRFdX0hym5atV3dVFK9Ni9PB2HnPvtylwDkEdvm2AMul3wRSZn22CPR/h10aUuPARXaRDukVJdVnokuxCEwPRfLsGUxT8Y76SpyGU+bPxrplldVc/6cfP2gDtgBhvQIZBjINbCk27QgZuDhzPuR9BsnVXmSny6brax2H3SoOF6ebik2E10nd9AO55VjM/ohCsO4F8vrs6oU1TpWyfFg+j6csFBmNjYdhZ/GbBInMY4O2UrEdA+MIXz2Z8Dj5IhFsyCc9AhnE0BGeHKYsAn2RywZy6w5YrMe90n+1eFC/w+S4Ig8BBzj6AOLAwkermoeONbWwvMoUpuXqfoPRrb2aO/qEE7jYBz8F8cSlIzYERv10N/DUnK0C8ckDo5YQsLxNBithEg4oYH6tVKQMn9+eC94s2kFhLgIur5HpTlDSKUpI8tEvvlCVnBbvyQTPO7v4vuvf10dcv/lzVDdO6g/n1B5NAGVpAY8YFEvl1UXB6Iol81BV51fbmRuKXvIJizCsZSa8HA6CmZxwoMRe+hY14gP7FNCuL8sF4WgeVsX6fXkTsWd8mBHUpZn6bLMzmaZTFNlcihKcUvYNxedB3hdO84yKTlOy/xEtN03pllRx6j0maOAsITjcTD6tLLLIQ7PZiwmOMaj8PDWcliU4Ok0kKazPgu5iyAbnLAyl5CyZBYcTpTd49Eo/JP1d439SbhhmvPpNIzUTqbSJnkYjWcbjr63+tHmF8si7apmKDuiSTSfTHH8Ppkx6XvvE/V7tpkp9pSl5OWZaPJOLN4MYr8c+Y/4IrJllx4XIlEF3dt1+B0A32g8ggJPpmpkS6+ASMVH03JtwMGPeEQkCrEb8n9GxmeKjE+JirqAyAA1TJv5BHLsIoc40AOWjdCLHf/PkPgzJP6fhUTLkZU2d2x5Y4Pq9uYB23d9BjU+seEOo7zttgx/Y3z7CqAtS4fNA12I3i3vF+JEGeXGkkF7lLe5pGKz//IQdPKwC9/fAwyPuR4wDWgh6BtYXuEQZNT4O4jRVmoDYrTB66WJYZIIeZP0XXkDs+SRUpchC/ja95aJnPRSxGlzKr5KSk+aktEyvync37R2TEzXGRgwqb3hDXtPukvzLtv9ZqKl9ga3ELUoF6LMch2i1MbZ/XrV6pl8E7FuYfZluq6rtC1239pUGUW1NcXB7cjvnRx6oNN5/xDiYQI4s13iUwoJcXyHApPZOjOYNpV671zvIO26Jj9edmI7S47StpupB6F5vUg7Qc5Edn5b/oCNIkMB5/Vpky6+AloZHtYs9p32fOenjZAbWoRlXFVFO3jSVZUZGKx6T9PGz5vvsX5tQF434qoLGefz47zIu+vhJj6qV5A9EwxKMWl9l6KoatU2iMTpHVIMShnpRrMsLUux4FXDSjnHXeWyDhPn6gFhJb/tcXKqgd/4Kl7s+shFmperdmJfAOoakQ8Y9VpK20QcSikTo3kzvev17gxGVdVtjXS9hWzrpTWLLe36Q1299Ddy7rB/1V/ZhM5D3r26efU/7UUIbw==', 'TokVault.xcodeproj/xcshareddata/xcschemes/TokVault.xcscheme': 'eNrtVdtu2kAQfc9XWPteaBGlpMJEEBsJiYaIS9o+LvZgtlnvWnuhIV/fsdc2TogIr6365j2zc+Z2xju4eUq5twelmRQ++dT6SDwQkYyZSHyyXk0+9MnN8GqwjHaQgjej2qyzRNEYHmqfXhedGhRfCDqMLePxKDKIeRlVlHPg7BkKmG44aJ/8DJfE2+TANM04i5gJIAMRY3xW2YdNolAYhZYT7OBYJlKtQJsi8yM3ogsrxCl6r+SW8VN8pKId27+BC8oPzzVeZpHXsoAtKMwavBqaYhWGbRkon2SKpVQdiDfmFvAgTNMadvr9yeh63OuH153R527QC/ud7jgkR7I7moJPVvLxgVpuWjTLGlwvjcSrk4lvpTCUiTxIVH1+rVmecMjIIH+R9nDQft3RU6hofBPEIeftLmdcdAkjblliFTWFFALY2IR4GjhEBuLimIBqVv8jz6JVWSbSirhwrqHWbBaMjxwzagVK8TKO6nLFsZOWx2sNDneSHqlEh2JfzTSvqJBn3pRjeVirc/p7quWuSHPgKA9cUKvh1moj0+9SPaKKA6YwhlQHn9zNiccSIRXo+3yNtcFwS0MNzIVjdXfiPGggI5uivdz/457gisvfMxkV2SxZannZmFfbgnsX28jkS5kfPVV+uJKQ7xsWmKf8D27YG/WjqSktVJr7McEZqS1QH1TDJZL2NN1DvJKSN1vyrhzOjvr/MM8M88X0cJru2YB3fxxI616eiwavYA+Ulw5TMVcJFfi8KjegNsZtOzEMr/4Ay3bVaw=='}
+          PROJECT_HASHES = {'TokVault.xcodeproj/project.pbxproj': '593b8e488102ec5dfb022e70c40db1de83768fc1b7e0c2ed5a5afd6405bff95f', 'TokVault.xcodeproj/xcshareddata/xcschemes/TokVault.xcscheme': '8f8f47e1e530f5b610cd762dd91a5d728318c11dcdbc0c290e4daddce127c473'}
+          def fail(message):
+              raise SystemExit('::error::' + message)
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          archive = pathlib.Path('TokVault.zip')
+          if archive.is_file():
+              print('Source: TokVault.zip; bytes:', archive.stat().st_size, 'SHA256:', digest(archive), flush=True)
+              with zipfile.ZipFile(archive) as z:
+                  seen = set()
+                  entries = z.infolist()
+                  if len(entries) > 2000 or sum(i.file_size for i in entries) > 100_000_000:
+                      fail('Archive exceeds project size limits')
+                  for i in entries:
+                      p = pathlib.PurePosixPath(i.filename)
+                      key = unicodedata.normalize('NFC', str(p)).casefold()
+                      if not p.parts or p.is_absolute() or '..' in p.parts or chr(92) in i.filename or key in seen or stat.S_ISLNK(i.external_attr >> 16):
+                          fail('Unsafe or duplicate ZIP path: ' + i.filename)
+                      seen.add(key)
+                  if z.testzip() is not None:
+                      fail('ZIP CRC check failed')
+                  z.extractall(ROOT)
+          elif pathlib.Path('project.yml').is_file() and pathlib.Path('TokVault').is_dir() and pathlib.Path('Tests').is_dir():
+              print('Source: extracted project at repository root')
+              for name in ('TokVault','Tests','TokVault.xcodeproj'):
+                  if pathlib.Path(name).is_dir():
+                      shutil.copytree(name, ROOT/name)
+              shutil.copy2('project.yml', ROOT/'project.yml')
+          else:
+              fail('Upload TokVault.zip to repository root (Build 53 recommended).')
+          project_yaml = ROOT/'project.yml'
+          if not project_yaml.is_file():
+              fail('Missing project.yml; upload the complete TokVault.zip.')
+          match = re.search(r"CURRENT_PROJECT_VERSION:\s*'([0-9]+)'", project_yaml.read_text())
+          version = match.group(1) if match else 'unknown'
+          print('Detected source build:', version, '; workflow build: 53', flush=True)
+          if version not in EXPECTED:
+              fail('Unsupported archive build ' + version + '. Replace TokVault.zip and TokVault.yml together with Build 53.')
+          for name, expected in EXPECTED[version].items():
+              p = ROOT/name
+              if not p.is_file() or p.is_symlink() or digest(p) != expected:
+                  fail('Source integrity mismatch: ' + name + '. Upload the original Build 53 ZIP; no automatic patch applied.')
+          # Reject additional app files, because they are not part of the approved release.
+          actual = {p.relative_to(ROOT).as_posix() for folder in ('TokVault','Tests') for p in (ROOT/folder).rglob('*') if p.is_file()}
+          if actual != set(EXPECTED[version]) - {'project.yml'}:
+              fail('Unexpected source or test files; upload the original archive.')
+          if version in ('51','52'):
+              print('Verified earlier source; recovering native project and updating version metadata to Build 53.', flush=True)
+              for name in ('TokVault/PrivacyCore.swift','TokVault/TokVaultApp.swift'):
+                  p = ROOT/name
+                  p.write_text(p.read_text().replace('TokVault 1.'+str(int(version)-1)+' · Build '+version,'TokVault 1.52 · Build 53'))
+              project_yaml.write_text(project_yaml.read_text().replace("MARKETING_VERSION: '1."+str(int(version)-1)+".0'","MARKETING_VERSION: '1.52.0'").replace("CURRENT_PROJECT_VERSION: '"+version+"'","CURRENT_PROJECT_VERSION: '53'"))
+              if (ROOT/'TokVault.xcodeproj').exists():
+                  shutil.rmtree(ROOT/'TokVault.xcodeproj')
+              for name, encoded in PROJECT.items():
+                  p = ROOT/name
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_bytes(zlib.decompress(base64.b64decode(encoded)))
+          for name, expected in {**EXPECTED['53'], **PROJECT_HASHES}.items():
+              p = ROOT/name
+              if not p.is_file() or p.is_symlink() or digest(p) != expected:
+                  fail('Build 53 final verification failed: ' + name)
+          print('PASS: Build 53 exact source and native project hashes verified; no Homebrew/XcodeGen required.', flush=True)
+          PYZIP
+      - name: Run Swift source tests
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          TEST_DIR="$(mktemp -d "${RUNNER_TEMP}/tokvault-tests.XXXXXX")"
+          trap 'rm -rf "$TEST_DIR"' EXIT
+          {
+            echo "Swift compilation started: $(date -u)"
+            swiftc --version
+            time swiftc -Onone -assert-config Debug TokVault/PrivacyCore.swift Tests/main.swift -o "$TEST_DIR/tokvault-tests" &&
+            echo "Swift tests started: $(date -u)" &&
+            time "$TEST_DIR/tokvault-tests"
+          } 2>&1 | tee source-tests.log
+      - name: Run JavaScript source tests
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          {
+            node --version
+            time node Tests/privacy.test.js && time node Tests/discovery.test.js
+          } 2>&1 | tee js-tests.log
+      - name: Validate bundled Xcode project
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          {
+            xcodebuild -version
+            plutil -lint TokVault.xcodeproj/project.pbxproj
+            xcodebuild -list -project TokVault.xcodeproj
+          } 2>&1 | tee tools.log
+      - name: Build unsigned device app
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcodebuild -project TokVault.xcodeproj -scheme TokVault -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf -showBuildTimingSummary build 2>&1 | tee build.log
+      - name: Package IPA
+        timeout-minutes: 3
+        run: |
+          set -eux
+          mkdir -p Payload dist
+          cp -R build/Build/Products/Release-iphoneos/TokVault.app Payload/
+          test -f Payload/TokVault.app/TokVault
+          test -f Payload/TokVault.app/privacy.js
+          test -f Payload/TokVault.app/discovery.js
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/TokVault.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' Payload/TokVault.app/Info.plist)" = com.elnur.tokvault
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Payload/TokVault.app/Info.plist)" = 1.52.0
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Payload/TokVault.app/Info.plist)" = 53
+          test "$(lipo -archs Payload/TokVault.app/TokVault)" = arm64
+          zip -qry dist/TokVault-unsigned.ipa Payload
+          unzip -t dist/TokVault-unsigned.ipa
+          shasum -a 256 dist/TokVault-unsigned.ipa > dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokVault-IPA
+          compression-level: 0
+          path: tokvault-build-work/dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: |
+            tokvault-build-work/prepare.log
+            tokvault-build-work/build.log
+            tokvault-build-work/source-tests.log
+            tokvault-build-work/js-tests.log
+            tokvault-build-work/tools.log
+          if-no-files-found: ignore
