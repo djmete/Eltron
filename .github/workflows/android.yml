@@ -471,11 +471,11 @@ jobs:
           python tools/bundle_voice069.py --smoke "$RUNNER_TEMP/herina-local-voice" --sample076
           python tools/creator_sample084.py "$RUNNER_TEMP/herina-local-voice" --voices "$RUNNER_TEMP/herina-local-voice"
           # Real voice output must also pass the same Android WAV handoff contract.
-          kotlinc app/src/main/java/meteapps/aiadi/{CreatorMusic087,CreatorMedia086,CreatorRetention047,CreatorNarration065,Wave011}.kt tools/MediaHandoff086.kt -include-runtime -d "$RUNNER_TEMP/handoff086.jar"
+          kotlinc app/src/main/java/meteapps/aiadi/{CreatorMusic087,CreatorMedia086,CreatorRetention047,CreatorNarration065,Wave011,CreatorStudio088,CreatorLong090,CreatorPhrase098,CreatorTiming091}.kt tools/MediaHandoff086.kt -include-runtime -d "$RUNNER_TEMP/handoff086.jar"
           for voice in az-0 tr-0 tr-1; do
             java -jar "$RUNNER_TEMP/handoff086.jar" "$RUNNER_TEMP/herina-local-voice/HERINA-084-silent.mp4" 24000 "$RUNNER_TEMP/herina-local-voice/local-$voice.wav"
           done
-          kotlinc app/src/main/java/meteapps/aiadi/{CreatorMusic087,CreatorRetention047}.kt tools/CreatorRecovery084.kt -include-runtime -d "$RUNNER_TEMP/recovery084.jar"
+          kotlinc app/src/main/java/meteapps/aiadi/{CreatorMusic087,CreatorRetention047,CreatorStudio088,CreatorLong090,CreatorPhrase098,CreatorTiming091}.kt tools/CreatorRecovery084.kt -include-runtime -d "$RUNNER_TEMP/recovery084.jar"
           java -jar "$RUNNER_TEMP/recovery084.jar" "$RUNNER_TEMP/herina-local-voice/HERINA-084-silent.mp4"
           python tools/scene_audit085.py "$RUNNER_TEMP/herina-local-voice/HERINA-084-silent.mp4" --durations 8000 8000 8000 --expect-dark 0
           # Exercise the new long-video schedule without repeating expensive neural rendering.
