@@ -502,7 +502,13 @@ jobs:
           ELTRON_KEY_PASSWORD: ${{ secrets.ELTRON_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace :app:assembleRelease :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/eltron-build.log"
+          # Maven Central may answer HTTP 429 on shared runners; retry the same build (Gradle keeps the cache of finished downloads).
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace :app:assembleRelease :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/eltron-build.log"; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::Gradle attempt $attempt failed; retrying in 90 seconds (possible transient Maven 429)"
+            sleep 90
+          done
       - name: Verify signing certificate
         working-directory: ${{ runner.temp }}/eltron-source
         env:
