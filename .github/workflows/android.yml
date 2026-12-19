@@ -349,7 +349,7 @@ jobs:
           grep -q "PASS release222:.*Rust JNI" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS release223:" "$RUNNER_TEMP/eltron-tests.log"
           python3 app/src/main/assets/project-template259/php-sqlite-ledger/tests/schema_test.py
-          if php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'; then php app/src/main/assets/project-template259/php-sqlite-ledger/tests/smoke.php && python3 app/src/main/assets/project-template259/php-sqlite-ledger/tests/http.py; else echo "SKIP PHP SQLite integration: PDO_SQLITE unavailable"; fi
+          if php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'; then php app/src/main/assets/project-template259/php-sqlite-ledger/tests/smoke.php && python3 -I app/src/main/assets/project-template259/php-sqlite-ledger/tests/http.py; else echo "SKIP PHP SQLite integration: PDO_SQLITE unavailable"; fi
           php app/src/main/assets/project-template259/php-persistent-ledger/tests/smoke.php
           php app/src/main/assets/project-template259/php-signed-ledger/tests/smoke.php
           php app/src/main/assets/project-template259/php-rpc/tests/smoke.php
