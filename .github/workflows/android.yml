@@ -6,6 +6,10 @@ on:
         description: "Test optional PHP, Java and Python containers with fixed sample programs"
         type: boolean
         default: false
+      media_tests:
+        description: "Run slow synthetic audio, video, studio and ONNX sample tests (adds many minutes)"
+        type: boolean
+        default: false
       emulator_smoke:
         description: "Check settings, YouTube routing and avatar restoration on emulator"
         type: boolean
@@ -369,6 +373,7 @@ jobs:
           grep -q "PASS release018" "$RUNNER_TEMP/eltron-tests.log"
           grep -q "PASS: legacy and Beta 84 suites" "$RUNNER_TEMP/eltron-tests.log"
       - name: Test original-recording studio DSP and render synthetic A/B sample
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
@@ -377,11 +382,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/herina-music088"
           java -jar "$RUNNER_TEMP/music088.jar" "$RUNNER_TEMP/herina-music088" | tee "$RUNNER_TEMP/herina-music088/REPORT.txt"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-088-studio-DSP-synthetic-sample
           path: ${{ runner.temp }}/herina-music088
           if-no-files-found: error
       - name: Test disk-backed studio and adaptive numeric preferences (64 MiB heap)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
@@ -392,11 +399,13 @@ jobs:
           grep -q 'PASS 240s streaming/master' "$RUNNER_TEMP/herina-studio090/REPORT.txt"
           grep -q 'PASS learned mix candidate' "$RUNNER_TEMP/herina-studio090/REPORT.txt"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-090-studio-long-synthetic-samples
           path: ${{ runner.temp }}/herina-studio090
           if-no-files-found: error
       - name: Render reference-guided original synthetic audio
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
@@ -404,11 +413,13 @@ jobs:
           kotlinc app/src/main/java/meteapps/aiadi/{CreatorPhrase098,CreatorTiming091,CreatorMusic087,CreatorStudio088,CreatorLong090}.kt tools/StudioSample091.kt -include-runtime -d "$RUNNER_TEMP/studio091.jar"
           java -Xmx64m -jar "$RUNNER_TEMP/studio091.jar" "$RUNNER_TEMP/herina-studio091"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-091-reference-studio-synthetic-samples
           path: ${{ runner.temp }}/herina-studio091
           if-no-files-found: error
       - name: Render phrase-guided studio and bounded noise expansion sample
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
@@ -416,11 +427,13 @@ jobs:
           kotlinc app/src/main/java/meteapps/aiadi/{CreatorPhrase098,CreatorTiming091,CreatorMusic087,CreatorStudio088,CreatorLong090}.kt tools/StudioSample095.kt -include-runtime -d "$RUNNER_TEMP/studio095.jar"
           java -Xmx64m -jar "$RUNNER_TEMP/studio095.jar" "$RUNNER_TEMP/herina-studio095"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-095-studio-synthetic-samples
           path: ${{ runner.temp }}/herina-studio095
           if-no-files-found: error
       - name: Test independent melody-guide and studio automation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           set -euo pipefail
@@ -430,6 +443,7 @@ jobs:
           java -Xmx64m -jar "$RUNNER_TEMP/studio098.jar" "$RUNNER_TEMP/herina-studio098" | tee "$RUNNER_TEMP/herina-studio098/REPORT.txt"
           grep -q 'PASS automatic guide' "$RUNNER_TEMP/herina-studio098/REPORT.txt"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-098-melody-guide-synthetic-samples
           path: ${{ runner.temp }}/herina-studio098
@@ -463,6 +477,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run real CPU ONNX smoke tests on pinned weights
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         working-directory: ${{ runner.temp }}/eltron-source
         run: |
           python -m pip install 'numpy<2' 'onnxruntime==1.20.1'
@@ -489,6 +504,7 @@ jobs:
           ffmpeg -v error -xerror -threads 2 -i "$RUNNER_TEMP/herina-local-voice/HERINA-096-topic-scenes.mp4" -f null -
           python tools/grade_sample082.py "$RUNNER_TEMP/herina-local-voice/HERINA-084-silent.mp4" "$RUNNER_TEMP/herina-local-voice/grade082"
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.media_tests }}
         with:
           name: HERINA-096-local-neural-voices-and-scenes
           path: ${{ runner.temp }}/herina-local-voice
@@ -505,7 +521,7 @@ jobs:
           # Maven Central may answer HTTP 429 on shared runners; retry the same build (Gradle keeps the cache of finished downloads).
           for attempt in 1 2 3; do
             if gradle --no-daemon --stacktrace :app:assembleRelease :app:lintRelease 2>&1 | tee "$RUNNER_TEMP/eltron-build.log"; then exit 0; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'status code 429|Could not GET|Could not download' "$RUNNER_TEMP/eltron-build.log"; then exit 1; fi
             echo "::warning::Gradle attempt $attempt failed; retrying in 90 seconds (possible transient Maven 429)"
             sleep 90
           done
