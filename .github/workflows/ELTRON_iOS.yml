@@ -1,0 +1,297 @@
+name: Build ELTRON iOS IPA · v1.9.0
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ELTRON_iOS.zip'
+      - '.github/workflows/ELTRON_iOS.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eltron-ios-v1.9.0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and extract exact v1.9.0 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="ELTRON_iOS.zip"
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "Missing $ARCHIVE in the repository root. Upload the ZIP with this exact filename."
+            exit 1
+          fi
+          /usr/bin/unzip -tq "$ARCHIVE"
+          shasum -a 256 "$ARCHIVE" | tee "$RUNNER_TEMP/eltron-source-sha256.txt"
+          EXTRACT_DIR="$RUNNER_TEMP/eltron-source-v1.9.0"
+          rm -rf "$EXTRACT_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          /usr/bin/unzip -q "$ARCHIVE" -d "$EXTRACT_DIR"
+          SOURCE_ROOT="$EXTRACT_DIR"
+          if [ ! -f "$SOURCE_ROOT/VERSION" ]; then
+            CANDIDATES=("$EXTRACT_DIR"/*)
+            if [ "${#CANDIDATES[@]}" -eq 1 ] && [ -d "${CANDIDATES[0]}" ]; then
+              SOURCE_ROOT="${CANDIDATES[0]}"
+            fi
+          fi
+          test -f "$SOURCE_ROOT/VERSION"
+          test -f "$SOURCE_ROOT/project.yml"
+          test -f "$SOURCE_ROOT/Eltron/EltronApp.swift"
+          grep -qx '1.9.0' <(head -n 1 "$SOURCE_ROOT/VERSION")
+          grep -qx 'Build 190' <(tail -n 1 "$SOURCE_ROOT/VERSION")
+          grep -q 'INFOPLIST_KEY_CFBundleShortVersionString: "1.9.0"' "$SOURCE_ROOT/project.yml"
+          grep -q 'INFOPLIST_KEY_CFBundleVersion: "190"' "$SOURCE_ROOT/project.yml"
+          echo "Verified source version 1.9.0 (190)."
+          # Remove only the old project payload, not the checked-out .git/workflow metadata.
+          rm -rf Eltron Tests Scripts screenshots project.yml README.md CHANGELOG.md ELTRON_MASTER_SPEC.md RELEASE_MANIFEST.txt VERSION
+          cp -R "$SOURCE_ROOT/." "$GITHUB_WORKSPACE/"
+          test -f project.yml
+          test -f Eltron/EltronApp.swift
+          test -f ELTRON_iOS.yml
+          cmp -s "$SOURCE_ROOT/ELTRON_iOS.yml" "$GITHUB_WORKSPACE/.github/workflows/ELTRON_iOS.yml"
+          echo "Stable workflow filename and embedded workflow copy match."
+
+      - name: Validate release metadata, project YAML and run regression harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; YAML.load_file("project.yml"); puts "project.yml YAML syntax OK"'
+          python3 Scripts/verify-release.py --version 1.9.0 --build 190 --archive-name ELTRON_iOS.zip --workflow-name ELTRON_iOS.yml
+          bash Scripts/test-router.sh
+          bash Scripts/typecheck-finance.sh
+
+      - name: Cache Swift package downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData/SourcePackages
+            ~/.swiftpm
+          key: ${{ runner.os }}-eltron-v1.9.0-spm-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-eltron-spm-
+
+      - name: Set up Python for model assets
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Bundle multilingual Whisper tiny Core ML model and tokenizer
+        shell: bash
+        env:
+          HF_HUB_DISABLE_PROGRESS_BARS: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install 'huggingface_hub>=0.25,<2'
+          python - <<'PY'
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+          import os
+          import shutil
+
+          root = Path("Eltron/Resources/WhisperBundle")
+          root.mkdir(parents=True, exist_ok=True)
+          runner_temp = Path(os.environ["RUNNER_TEMP"])
+          model_download = runner_temp / "whisperkit-coreml"
+          tokenizer_download = runner_temp / "whisper-tokenizer"
+
+          model_repo = snapshot_download(
+              repo_id="argmaxinc/whisperkit-coreml",
+              repo_type="model",
+              allow_patterns=[
+                  "openai_whisper-tiny/AudioEncoder.mlmodelc/**",
+                  "openai_whisper-tiny/MelSpectrogram.mlmodelc/**",
+                  "openai_whisper-tiny/TextDecoder.mlmodelc/**",
+                  "openai_whisper-tiny/config.json",
+                  "openai_whisper-tiny/generation_config.json",
+              ],
+              local_dir=model_download,
+          )
+          tokenizer_repo = snapshot_download(
+              repo_id="openai/whisper-tiny",
+              repo_type="model",
+              allow_patterns=[
+                  "tokenizer.json", "vocab.json", "merges.txt",
+                  "tokenizer_config.json", "special_tokens_map.json",
+                  "normalizer.json", "added_tokens.json",
+              ],
+              local_dir=tokenizer_download,
+          )
+
+          source_model = Path(model_repo) / "openai_whisper-tiny"
+          target_model = root / "openai_whisper-tiny"
+          if target_model.exists():
+              shutil.rmtree(target_model)
+          shutil.copytree(source_model, target_model)
+
+          source_tokenizer = Path(tokenizer_repo)
+          target_tokenizer = root / "models/openai/whisper-tiny"
+          target_tokenizer.mkdir(parents=True, exist_ok=True)
+          for filename in [
+              "tokenizer.json", "vocab.json", "merges.txt",
+              "tokenizer_config.json", "special_tokens_map.json",
+              "normalizer.json", "added_tokens.json",
+          ]:
+              source_file = source_tokenizer / filename
+              if source_file.is_file():
+                  shutil.copy2(source_file, target_tokenizer / filename)
+
+          required = [
+              target_model / "AudioEncoder.mlmodelc",
+              target_model / "MelSpectrogram.mlmodelc",
+              target_model / "TextDecoder.mlmodelc",
+              target_model / "config.json",
+              target_tokenizer / "vocab.json",
+              target_tokenizer / "merges.txt",
+          ]
+          missing = [str(path) for path in required if not path.exists()]
+          if missing:
+              raise SystemExit("Whisper bundle is incomplete: " + ", ".join(missing))
+
+          total_bytes = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+          if total_bytes < 10_000_000:
+              raise SystemExit(f"Whisper assets unexpectedly small ({total_bytes} bytes); refusing to create IPA without the offline model.")
+          (root / "BUNDLE_INFO.txt").write_text(
+              "Multilingual Whisper tiny Core ML model and tokenizer. Bundled by ELTRON v1.9.0 GitHub Actions.\n"
+              f"Asset bytes: {total_bytes}\n"
+          )
+          print(f"Whisper tiny model bundled successfully ({total_bytes:,} bytes).")
+          PY
+          du -sh Eltron/Resources/WhisperBundle
+
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Parse and type-check Swift sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          find Eltron Tests -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
+          swiftc -typecheck \
+            Eltron/Models/ChatModels.swift \
+            Eltron/Services/TaskIntentRouter.swift \
+            Eltron/Services/AIModelSelectionPolicy.swift \
+            Eltron/Services/ExternalActionGuard.swift \
+            Eltron/Services/EltronPersonaEngine.swift \
+            Eltron/Services/VideoFormatPolicy.swift \
+            Eltron/Services/VideoFramingPolicy.swift \
+            Eltron/Services/ProviderModelCatalogPolicy.swift \
+            Eltron/Services/OpenAIResponsesPolicy.swift \
+            Eltron/Services/FinanceResearchPolicy.swift \
+            Eltron/Services/BrokerFeeCalculator.swift \
+            Eltron/Services/PortfolioHoldingsParser.swift \
+            Eltron/Services/PortfolioReviewCalculator.swift \
+            Eltron/Services/FinanceMarketDataService.swift \
+            Eltron/Services/FinanceCandidateDiscoveryPolicy.swift \
+            Eltron/Services/BrokerInstrumentCatalogParser.swift \
+            Eltron/Services/FinanceOpportunityScreen.swift \
+            Eltron/Services/KeychainStore.swift \
+            Eltron/Services/AIProviderService.swift \
+            Eltron/Services/AppSettings.swift
+          swiftc -typecheck Eltron/Models/ChatModels.swift Eltron/Services/ImageGenerationService.swift
+          echo "All Swift syntax, provider service, settings, finance policies and pure-Swift checks passed."
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Resolve Swift package dependencies
+        run: xcodebuild -resolvePackageDependencies -project Eltron.xcodeproj -scheme Eltron
+
+      - name: Verify release metadata and bundled Whisper assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'INFOPLIST_KEY_CFBundleShortVersionString: "1.9.0"' project.yml
+          grep -q 'INFOPLIST_KEY_CFBundleVersion: "190"' project.yml
+          test -d Eltron/Resources/WhisperBundle/openai_whisper-tiny/AudioEncoder.mlmodelc
+          test -d Eltron/Resources/WhisperBundle/openai_whisper-tiny/TextDecoder.mlmodelc
+          test -f Eltron/Resources/WhisperBundle/models/openai/whisper-tiny/vocab.json
+          echo "ELTRON 1.9.0 (190) metadata and offline Whisper assets verified."
+
+      - name: Build unsigned iOS device app
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Eltron.xcodeproj \
+            -scheme Eltron \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/eltron-derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee "$RUNNER_TEMP/eltron-build.log"
+
+      - name: Validate app bundle and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/eltron-derived/Build/Products/Release-iphoneos/Eltron.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Eltron.app was not produced. Build log follows:"
+            cat "$RUNNER_TEMP/eltron-build.log"
+            exit 1
+          fi
+          plutil -lint "$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")
+          [ "$BUNDLE_ID" = "com.elnur.eltronai" ]
+          [ "$VERSION" = "1.9.0" ]
+          [ "$BUILD" = "190" ]
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
+          lipo -archs "$APP_PATH/$EXECUTABLE" | grep -q 'arm64'
+          test -d "$APP_PATH/WhisperBundle/openai_whisper-tiny/AudioEncoder.mlmodelc"
+          test -d "$APP_PATH/WhisperBundle/openai_whisper-tiny/MelSpectrogram.mlmodelc"
+          test -d "$APP_PATH/WhisperBundle/openai_whisper-tiny/TextDecoder.mlmodelc"
+          mkdir -p "$RUNNER_TEMP/eltron-ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/eltron-ipa/Payload/Eltron.app"
+          (cd "$RUNNER_TEMP/eltron-ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/Eltron-unsigned.ipa" Payload)
+          /usr/bin/unzip -tq "$GITHUB_WORKSPACE/Eltron-unsigned.ipa"
+          shasum -a 256 "$GITHUB_WORKSPACE/Eltron-unsigned.ipa" > "$GITHUB_WORKSPACE/Eltron-unsigned.ipa.sha256"
+          printf 'ELTRON iOS v1.9.0 (190)\nBundle: %s\nMinimum iOS: 16.4\nIPA SHA256: %s\n' \
+            "$BUNDLE_ID" "$(awk '{print $1}' "$GITHUB_WORKSPACE/Eltron-unsigned.ipa.sha256")" \
+            > "$GITHUB_WORKSPACE/Eltron-build-info.txt"
+          ls -lh "$GITHUB_WORKSPACE/Eltron-unsigned.ipa"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eltron-iOS-v1.9.0-unsigned-IPA
+          path: |
+            Eltron-unsigned.ipa
+            Eltron-unsigned.ipa.sha256
+            Eltron-build-info.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log if build failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eltron-iOS-v1.9.0-build-log
+          path: ${{ runner.temp }}/eltron-build.log
+          if-no-files-found: ignore
+          retention-days: 7
